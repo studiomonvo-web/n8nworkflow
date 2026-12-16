@@ -59,8 +59,17 @@ const json = (res, obj, status = 200) => {
 const fmtRp = (n) => 'Rp ' + Number(n).toLocaleString('id-ID');
 const esc = (s = '') => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+const METHODS = [
+  { portal: 'Rumah123', metode: 'Parse JSON __srp_seo_rescue di halaman pencarian (sort=price-asc halaman 1-4 + default)', sumber: 'rumah123.com/jual/surabaya/rumah/', field: 'title, url, price, location, shortDescription (LT/LB)', catatan: 'Listing termurah ikut memuat harga sewa dari iklan jual+sewa.' },
+  { portal: '99.co', metode: 'Parse __NEXT_DATA__: objek properti dengan price.price berupa angka dan price_tag', sumber: '99.co/id/jual/rumah/surabaya', field: 'title, price, full_address, description (LT/LB), url', catatan: 'Untuk proyek developer, harga adalah harga mulai.' },
+  { portal: 'Pinhome', metode: 'Parse JSON-LD ItemList (SingleFamilyResidence + offers.price)', sumber: 'pinhome.id/jual/rumah/jawa-timur/surabaya', field: 'name, offers.price, address, url, floorSize', catatan: 'Termasuk unit lelang bank di daftarnya.' },
+  { portal: 'OLX', metode: 'Belum masuk dataset per unit: OLX memblokir browser otomatis dengan halaman error (aktivitas tidak biasa), baik dari IP datacenter box maupun headless lokal', sumber: 'olx.co.id/properti/rumah-dijual/surabaya/', field: 'Hanya ada di CSV SerpApi (snippet Google): harga-surabaya-2026-12-16.csv', catatan: 'Butuh browser residensial non-headless atau API resmi.' },
+  { portal: 'SerpApi (Google) — terpisah', metode: 'Query Google lewat SerpApi (site:rumah123.com, site:olx.co.id, dst), harga di-parse dari snippet; dipakai workflow n8n ke Google Sheets dan file harga-surabaya-*.csv', sumber: 'serpapi.com/search.json engine=google, location=Surabaya', field: 'organic_results: title, link, snippet', catatan: 'Dataset per unit di halaman ini TIDAK memakai SerpApi. Cross-check 10 tool ada di data/crosscheck-report-2026-12-16.md.' },
+];
+
 function homePage(rows, file) {
   const s = stats(rows);
+  const methodsHtml = METHODS.map((m) => `<li><b>${esc(m.portal)}.</b> ${esc(m.metode)}<br><span style="color:#9a9a9a">Sumber: ${esc(m.sumber)} · Field: ${esc(m.field)} · Catatan: ${esc(m.catatan)}</span></li>`).join('');
   const sumHtml = Object.entries(s).map(([p, v]) => `<tr><td>${esc(p)}</td><td>${v.count}</td><td>${fmtRp(v.min)}</td><td>${fmtRp(v.median)}</td><td>${fmtRp(v.max)}</td></tr>`).join('');
   const portals = [...new Set(rows.map((r) => r.portal))];
   const portalOpts = portals.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
@@ -77,6 +86,9 @@ body{background:#000;color:#e6e6e6;font-family:Arial,sans-serif;margin:0;padding
 <h1>Listing Rumah Surabaya — OLX, Rumah123, 99.co, Pinhome</h1>
 <p>Isi halaman ini adalah seluruh isi file <b>${esc(file ? path.basename(file) : '(belum ada)')}</b> (${rows.length} unit), diekstrak per unit dari halaman portal — bukan dari snippet Google. Klik judul untuk membuka listing aslinya.</p>
 <p><a class="btn" href="/download/listings.csv">Download CSV</a></p>
+<h2>Metode Pengambilan Data</h2>
+<p>Dataset per unit di halaman ini diambil langsung dari data terstruktur di halaman portal, <b>TANPA SerpApi</b>:</p>
+<ul style="line-height:1.7;max-width:860px">${methodsHtml}</ul>
 <h2>Ringkasan per portal</h2>
 <table><thead><tr><th>Portal</th><th>Unit</th><th>Termurah</th><th>Median</th><th>Termahal</th></tr></thead><tbody>${sumHtml || '<tr><td colspan="5">Belum ada data</td></tr>'}</tbody></table>
 <h2>Semua listing</h2>
@@ -127,6 +139,7 @@ const server = http.createServer((req, res) => {
   const { file, rows } = loadListings();
   if (url.pathname === '/api/health') return json(res, { ok: true, service: 'n8nworkflow-listings', dataFile: file ? path.basename(file) : null, rows: rows.length, fetchedAt: new Date().toISOString() });
   if (url.pathname === '/api/stats') return json(res, { generatedAt: new Date().toISOString(), dataFile: file ? path.basename(file) : null, total: rows.length, portals: stats(rows) });
+  if (url.pathname === '/api/methods') return json(res, { generatedAt: new Date().toISOString(), methods: METHODS });
   if (url.pathname === '/api/listings') {
     const portal = url.searchParams.get('portal') || '';
     const q = (url.searchParams.get('q') || '').toLowerCase();
