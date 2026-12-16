@@ -1,0 +1,323 @@
+{
+  "generatedAt": "2026-12-16T10:45:43.920Z",
+  "serpapiRows": 31,
+  "pricedValid": 11,
+  "tools": {
+    "T1_halamanAsli": {
+      "checked": 11,
+      "priceFound": 3,
+      "accuracyPct": 27
+    },
+    "T2_bing": {
+      "hits": 0,
+      "total": 30,
+      "accuracyPct": 0,
+      "perQuery": [
+        {
+          "query": "site:rumah123.com rumah dijual Surabaya harga",
+          "serpapi": 10,
+          "overlap": 0,
+          "http": 200,
+          "challenge": false,
+          "error": null
+        },
+        {
+          "query": "site:olx.co.id rumah dijual Surabaya harga",
+          "serpapi": 9,
+          "overlap": 0,
+          "http": 200,
+          "challenge": false,
+          "error": null
+        },
+        {
+          "query": "rumah dijual Surabaya harga Rp",
+          "serpapi": 8,
+          "overlap": 0,
+          "http": 200,
+          "challenge": false,
+          "error": null
+        },
+        {
+          "query": "perumahan dijual Surabaya harga Rp",
+          "serpapi": 3,
+          "overlap": 0,
+          "http": 200,
+          "challenge": false,
+          "error": null
+        }
+      ]
+    },
+    "T3_brave": {
+      "hits": 0,
+      "total": 30,
+      "accuracyPct": 0,
+      "perQuery": [
+        {
+          "query": "site:rumah123.com rumah dijual Surabaya harga",
+          "serpapi": 10,
+          "overlap": 0,
+          "http": 429,
+          "challenge": false,
+          "error": null
+        },
+        {
+          "query": "site:olx.co.id rumah dijual Surabaya harga",
+          "serpapi": 9,
+          "overlap": 0,
+          "http": 429,
+          "challenge": false,
+          "error": null
+        },
+        {
+          "query": "rumah dijual Surabaya harga Rp",
+          "serpapi": 8,
+          "overlap": 0,
+          "http": 429,
+          "challenge": false,
+          "error": null
+        },
+        {
+          "query": "perumahan dijual Surabaya harga Rp",
+          "serpapi": 3,
+          "overlap": 0,
+          "http": 429,
+          "challenge": false,
+          "error": null
+        }
+      ]
+    },
+    "T5_yahoo": {
+      "hits": 0,
+      "total": 30,
+      "accuracyPct": 0,
+      "perQuery": [
+        {
+          "query": "site:rumah123.com rumah dijual Surabaya harga",
+          "serpapi": 10,
+          "overlap": 0,
+          "http": 500,
+          "challenge": false,
+          "error": null
+        },
+        {
+          "query": "site:olx.co.id rumah dijual Surabaya harga",
+          "serpapi": 9,
+          "overlap": 0,
+          "http": 500,
+          "challenge": false,
+          "error": null
+        },
+        {
+          "query": "rumah dijual Surabaya harga Rp",
+          "serpapi": 8,
+          "overlap": 0,
+          "http": 500,
+          "challenge": false,
+          "error": null
+        },
+        {
+          "query": "perumahan dijual Surabaya harga Rp",
+          "serpapi": 3,
+          "overlap": 0,
+          "http": 500,
+          "challenge": false,
+          "error": null
+        }
+      ]
+    },
+    "T6_serpapiBing": {
+      "hits": 3,
+      "total": 30,
+      "accuracyPct": 10,
+      "perQuery": [
+        {
+          "query": "site:rumah123.com rumah dijual Surabaya harga",
+          "overlap": 0,
+          "serpapi": 10,
+          "error": null
+        },
+        {
+          "query": "site:olx.co.id rumah dijual Surabaya harga",
+          "overlap": 0,
+          "serpapi": 9,
+          "error": null
+        },
+        {
+          "query": "rumah dijual Surabaya harga Rp",
+          "overlap": 3,
+          "serpapi": 8,
+          "error": null
+        },
+        {
+          "query": "perumahan dijual Surabaya harga Rp",
+          "overlap": 0,
+          "serpapi": 3,
+          "error": null
+        }
+      ]
+    },
+    "T7_rumah123_langsung": {
+      "url": "https://www.rumah123.com/jual/surabaya/rumah/",
+      "http": 200,
+      "challenge": false,
+      "hasSurabaya": true,
+      "rpMentions": 580,
+      "error": null
+    },
+    "T8_olx_langsung": {
+      "url": "https://www.olx.co.id/properti/rumah-dijual/surabaya/",
+      "http": 200,
+      "challenge": false,
+      "hasSurabaya": true,
+      "rpMentions": 0,
+      "error": null
+    },
+    "T9_99co_langsung": {
+      "url": "https://www.99.co/id/jual/rumah/surabaya",
+      "http": 200,
+      "challenge": false,
+      "hasSurabaya": true,
+      "rpMentions": 422,
+      "error": null
+    },
+    "T10_lamudi_langsung": {
+      "url": "https://www.lamudi.co.id/jual/jawa-timur/surabaya/rumah/",
+      "http": 401,
+      "challenge": false,
+      "hasSurabaya": false,
+      "rpMentions": 0,
+      "error": null
+    },
+    "T10b_pinhome_langsung": {
+      "url": "https://www.pinhome.id/jual/rumah/jawa-timur/surabaya",
+      "http": 200,
+      "challenge": false,
+      "hasSurabaya": true,
+      "rpMentions": 396,
+      "error": null
+    }
+  },
+  "detailChecks": [
+    {
+      "judul": "Rumah Dijual. di Surabaya Kota",
+      "sumber": "olx.co.id",
+      "harga_rp": "130000000",
+      "link": "https://www.olx.co.id/surabaya-kota_g4000216/q-rumah-dijual.",
+      "http": 200,
+      "challenge": false,
+      "priceFound": false,
+      "matchedVariant": "",
+      "error": null
+    },
+    {
+      "judul": "Tanah Rumah Dijual di Surabaya Kota",
+      "sumber": "olx.co.id",
+      "harga_rp": "650000000",
+      "link": "https://www.olx.co.id/surabaya-kota_g4000216/q-tanah-rumah-dijual",
+      "http": 200,
+      "challenge": false,
+      "priceFound": false,
+      "matchedVariant": "",
+      "error": null
+    },
+    {
+      "judul": "Surabaya Utara di Surabaya Kota",
+      "sumber": "olx.co.id",
+      "harga_rp": "1600000000",
+      "link": "https://www.olx.co.id/surabaya-kota_g4000216/q-surabaya-utara",
+      "http": 200,
+      "challenge": false,
+      "priceFound": false,
+      "matchedVariant": "",
+      "error": null
+    },
+    {
+      "judul": "Rumah Harga 1.5m di Surabaya Kota",
+      "sumber": "olx.co.id",
+      "harga_rp": "3800000000",
+      "link": "https://www.olx.co.id/surabaya-kota_g4000216/q-rumah-harga-1.5m",
+      "http": 200,
+      "challenge": false,
+      "priceFound": false,
+      "matchedVariant": "",
+      "error": null
+    },
+    {
+      "judul": "Rumah Dijual di Surabaya | Harga Murah dan Terbaru",
+      "sumber": "brighton.co.id",
+      "harga_rp": "830000000",
+      "link": "https://www.brighton.co.id/dijual/rumah/surabaya",
+      "http": 200,
+      "challenge": false,
+      "priceFound": true,
+      "matchedVariant": "830 Juta",
+      "error": null
+    },
+    {
+      "judul": "Rumah Dijual di Surabaya | Harga Terbaik, Bisa KPR & Cash",
+      "sumber": "99.co",
+      "harga_rp": "110000000",
+      "link": "https://www.99.co/id/jual/rumah/surabaya",
+      "http": 200,
+      "challenge": false,
+      "priceFound": true,
+      "matchedVariant": "110000000",
+      "error": null
+    },
+    {
+      "judul": "Rumah Dijual di Kota Surabaya, Jawa Timur di Bawah ...",
+      "sumber": "pinhome.id",
+      "harga_rp": "250100000",
+      "link": "https://www.pinhome.id/jual/rumah/jawa-timur/surabaya/dibawah/500-juta",
+      "http": 200,
+      "challenge": false,
+      "priceFound": true,
+      "matchedVariant": "250100000",
+      "error": null
+    },
+    {
+      "judul": "Jual Beli Rumah, Apartemen, & Properti Komersil Mudah ...",
+      "sumber": "olx.co.id",
+      "harga_rp": "3000000000",
+      "link": "https://www.olx.co.id/surabaya-kota_g4000216/properti_c88",
+      "http": 200,
+      "challenge": false,
+      "priceFound": false,
+      "matchedVariant": "",
+      "error": null
+    },
+    {
+      "judul": "Rumah Dijual di Surabaya",
+      "sumber": "lamudi.co.id",
+      "harga_rp": "3000000000",
+      "link": "https://www.lamudi.co.id/jual/jawa-timur/surabaya/rumah/",
+      "http": 401,
+      "challenge": false,
+      "priceFound": false,
+      "matchedVariant": "",
+      "error": null
+    },
+    {
+      "judul": "Rumah dijual di Surabaya",
+      "sumber": "propnexplus.com",
+      "harga_rp": "980000000",
+      "link": "https://propnexplus.com/cari-properti?kota=surabaya&property=rumah&type=dijual",
+      "http": 200,
+      "challenge": false,
+      "priceFound": false,
+      "matchedVariant": "",
+      "error": null
+    },
+    {
+      "judul": "Perumahan Dijual Cepat, Mudah & Aman di Surabaya Kota",
+      "sumber": "olx.co.id",
+      "harga_rp": "6500000000",
+      "link": "https://www.olx.co.id/surabaya-kota_g4000216/properti_c88/q-perumahan",
+      "http": 200,
+      "challenge": false,
+      "priceFound": false,
+      "matchedVariant": "",
+      "error": null
+    }
+  ]
+}

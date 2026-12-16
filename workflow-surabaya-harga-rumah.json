@@ -1,0 +1,319 @@
+{
+  "name": "Harga Rumah Surabaya - SerpApi ke Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Setup (sekali saja, 3 menit)\n1. **SerpApi**: isi `SERPAPI_API_KEY` di file `.env` (folder n8n-selfhost), lalu restart n8n. Key dari serpapi.com (gratis 100 pencarian/bulan).\n2. **Google Sheets**: buat Spreadsheet baru, buat tab `Data Harga`, tulis header di baris 1: `tanggal_cek | judul | harga_teks | harga_rp | link | sumber | luas_bangunan | luas_tanah | snippet`. Salin Spreadsheet ID dari URL (setelah `/d/`), tempel ke node Google Sheets (ganti `ISI_SPREADSHEET_ID_ANDA`).\n3. **Kredensial Google**: klik node Google Sheets > Create new credential > Sign in with Google (OAuth di browser, gratis, **bukan kredit OpenAI/n8n**).\n4. Edit node `Buat Query` kalau mau fokus 1 perumahan: contoh `site:rumah123.com Citraland Surabaya harga`.\n5. Klik **Active** (toggle kanan atas) agar jalan tiap hari jam 08:00 WIB, atau klik Execute Workflow untuk test manual.\n\nKenapa lewat SerpApi? n8n/komputer lokal sering diblokir OLX & Rumah123 (403/CAPTCHA). SerpApi mengambil hasil Google Search atas nama situs-situs itu — legal pakai API resmi, tidak scrape langsung. **Tidak perlu OpenAI sama sekali** — harga di-parse dengan regex di node Code. OpenAI cuma dipakai kalau nanti kamu mau node AI sendiri (kreditnya terpisah di platform.openai.com)."
+      },
+      "id": "sticky-1",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -260
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "manual-1",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "schedule-1",
+      "name": "Schedule Tiap Hari 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Edit daftar query ini sesuai perumahan/area target di Surabaya.\n// Pakai site: untuk membatasi ke OLX / Rumah123 lewat Google (via SerpApi).\nconst queries = [\n  'site:rumah123.com rumah dijual Surabaya harga',\n  'site:olx.co.id rumah dijual Surabaya harga',\n  'rumah dijual Surabaya harga Rp',\n  'perumahan dijual Surabaya harga Rp'\n];\nreturn queries.map(q => ({ json: { q } }));"
+      },
+      "id": "code-query",
+      "name": "Buat Query",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        110
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://serpapi.com/search.json",
+        "sendQueryParameters": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "engine",
+              "value": "google"
+            },
+            {
+              "name": "q",
+              "value": "={{ $json.q }}"
+            },
+            {
+              "name": "api_key",
+              "value": "={{ $env.SERPAPI_API_KEY }}"
+            },
+            {
+              "name": "hl",
+              "value": "id"
+            },
+            {
+              "name": "gl",
+              "value": "id"
+            },
+            {
+              "name": "location",
+              "value": "Surabaya"
+            },
+            {
+              "name": "num",
+              "value": "20"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "http-serp",
+      "name": "SerpApi Google Search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        110
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "function parseHarga(text) {\n  if (!text) return { teks: '', rp: null };\n  const m = text.match(/Rp\\.?\\s*([\\d.,]+)\\s*(miliar|ribu|M|jt|juta)?/i);\n  if (!m) return { teks: '', rp: null };\n  const raw = m[1].trim();\n  const suffix = (m[2] || '').toLowerCase();\n  let rp = null;\n  if (suffix === 'm' || suffix === 'miliar') {\n    rp = Math.round(parseFloat(raw.replace(/\\./g, '').replace(',', '.')) * 1e9);\n  } else if (suffix === 'ribu') { const n = parseFloat(raw.replace(/[^0-9]/g, '')); rp = isNaN(n) ? null : n * 1000; } else if (suffix === 'jt' || suffix === 'juta') {\n    rp = Math.round(parseFloat(raw.replace(/\\./g, '').replace(',', '.')) * 1e6);\n  } else {\n    const n = parseFloat(raw.replace(/[^0-9]/g, ''));\n    rp = isNaN(n) ? null : n;\n  }\n  if (rp !== null && rp < 10000000) rp = null;\n  return { teks: m[0].trim(), rp: isNaN(rp) ? null : rp };\n}\n\nconst out = [];\nconst tgl = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Jakarta' });\nfor (const item of $input.all()) {\n  const results = item.json.organic_results || [];\n  for (const r of results) {\n    const text = `${r.title || ''} ${r.snippet || ''}`;\n    const h = parseHarga(text);\n    let sumber = '';\n    try { sumber = new URL(r.link).hostname.replace(/^www\\./, ''); } catch {}\n    const lb = text.match(/LB\\s*(\\d+)\\s*m2/i);\n    const lt = text.match(/LT\\s*(\\d+)\\s*m2/i);\n    out.push({ json: {\n      tanggal_cek: tgl,\n      judul: r.title || '',\n      harga_teks: h.teks,\n      harga_rp: h.rp,\n      link: r.link || '',\n      sumber,\n      luas_bangunan: lb ? lb[1] : '',\n      luas_tanah: lt ? lt[1] : '',\n      snippet: r.snippet || ''\n    }});\n  }\n}\nreturn out;"
+      },
+      "id": "code-parse",
+      "name": "Parse Harga & Listing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        110
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "ISI_SPREADSHEET_ID_ANDA",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Data Harga",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tanggal_cek": "={{ $json.tanggal_cek }}",
+            "judul": "={{ $json.judul }}",
+            "harga_teks": "={{ $json.harga_teks }}",
+            "harga_rp": "={{ $json.harga_rp }}",
+            "link": "={{ $json.link }}",
+            "sumber": "={{ $json.sumber }}",
+            "luas_bangunan": "={{ $json.luas_bangunan }}",
+            "luas_tanah": "={{ $json.luas_tanah }}",
+            "snippet": "={{ $json.snippet }}"
+          },
+          "schema": [
+            {
+              "id": "tanggal_cek",
+              "displayName": "tanggal_cek",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "judul",
+              "displayName": "judul",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "harga_teks",
+              "displayName": "harga_teks",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "harga_rp",
+              "displayName": "harga_rp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "link",
+              "displayName": "link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sumber",
+              "displayName": "sumber",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "luas_bangunan",
+              "displayName": "luas_bangunan",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "luas_tanah",
+              "displayName": "luas_tanah",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "snippet",
+              "displayName": "snippet",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "sheets-1",
+      "name": "Append ke Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        960,
+        110
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": null,
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Buat Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Tiap Hari 08:00": {
+      "main": [
+        [
+          {
+            "node": "Buat Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buat Query": {
+      "main": [
+        [
+          {
+            "node": "SerpApi Google Search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SerpApi Google Search": {
+      "main": [
+        [
+          {
+            "node": "Parse Harga & Listing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Harga & Listing": {
+      "main": [
+        [
+          {
+            "node": "Append ke Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Jakarta",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  },
+  "active": false
+}
