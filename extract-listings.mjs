@@ -37,7 +37,7 @@ const listings = [];
 // --- Rumah123 (cheapest-sorted pages + default first page; deduped later) ---
 try {
   const urls = [
-    ...[1, 2, 3, 4].map((p) => `https://www.rumah123.com/jual/surabaya/rumah/?sort=price-asc&page=${p}`),
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map((p) => `https://www.rumah123.com/jual/surabaya/rumah/?sort=price-asc&page=${p}`),
     'https://www.rumah123.com/jual/surabaya/rumah/',
     'https://www.rumah123.com/jual/surabaya/rumah/?page=2',
   ];
@@ -52,7 +52,8 @@ try {
       const h = parseHarga(it.price);
       if (!h.rp) continue;
       const d = ltLb(it.shortDescription || '');
-      listings.push({ portal: 'rumah123.com', judul: it.title || '', harga_teks: h.teks, harga_rp: h.rp, lokasi: it.location || 'Surabaya', lt: d.lt, lb: d.lb, link: it.url?.startsWith('http') ? it.url : 'https://www.rumah123.com' + (it.url || ''), tanggal_cek: tgl });
+      const catatanRent = /sewa|disewakan/i.test(it.shortDescription || '') && h.rp < 200_000_000 ? 'kemungkinan harga sewa (cek deskripsi)' : '';
+      listings.push({ portal: 'rumah123.com', judul: it.title || '', harga_teks: h.teks, harga_rp: h.rp, lokasi: it.location || 'Surabaya', lt: d.lt, lb: d.lb, link: it.url?.startsWith('http') ? it.url : 'https://www.rumah123.com' + (it.url || ''), catatan: catatanRent, tanggal_cek: tgl });
     }
   }
   console.log(`rumah123 total items dibaca=${totalItems}`);
@@ -81,6 +82,7 @@ try {
       portal: '99.co', judul: o.title, harga_teks: o.price.price_tag || '', harga_rp: o.price.price,
       lokasi: (o.full_address || 'Surabaya').trim(), lt: d.lt, lb: d.lb,
       link: urlVal ? (urlVal.startsWith('http') ? urlVal : 'https://www.99.co' + urlVal) : `https://www.99.co/id/property/${o.business_id || ''}`,
+      catatan: '',
       tanggal_cek: tgl,
     });
   }
@@ -108,18 +110,25 @@ try {
     const loc = [it.address?.addressLocality, it.address?.addressRegion].filter(Boolean).join(', ') || 'Surabaya';
     listings.push({
       portal: 'pinhome.id', judul: it.name || '', harga_teks: 'Rp ' + Number(price).toLocaleString('id-ID'), harga_rp: Number(price),
-      lokasi: loc, lt: it.floorSize?.value || '', lb: '', link: it.url || it['@id'] || 'https://www.pinhome.id/jual/rumah/jawa-timur/surabaya', tanggal_cek: tgl,
+      lokasi: loc, lt: it.floorSize?.value || '', lb: '', link: it.url || it['@id'] || 'https://www.pinhome.id/jual/rumah/jawa-timur/surabaya', catatan: '', tanggal_cek: tgl,
     });
   }
 } catch (e) { console.log('pinhome ERROR', e.message); }
 
 // dedupe + stats + write
+for (const l of listings) l.catatan = l.catatan || '';
+{
+  const dupKey = (l) => `${l.harga_rp}|${String(l.judul || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 4).join(' ')}`;
+  const groups = new Map();
+  for (const l of listings) { const k = dupKey(l); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(l); }
+  for (const g of groups.values()) if (g.length > 1) for (const l of g) l.catatan = (l.catatan ? l.catatan + '; ' : '') + 'judul+harga sama di listing lain';
+}
 const uniq = new Map();
 for (const l of listings) { const k = `${l.portal}|${l.link}|${l.judul}`; if (!uniq.has(k)) uniq.set(k, l); }
 const rows = [...uniq.values()].sort((a, b) => a.harga_rp - b.harga_rp);
 const outDir = path.join(ROOT, 'data'); fs.mkdirSync(outDir, { recursive: true });
 const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-const header = ['portal', 'judul', 'harga_teks', 'harga_rp', 'lokasi', 'lt', 'lb', 'link', 'tanggal_cek'];
+const header = ['portal', 'judul', 'harga_teks', 'harga_rp', 'lokasi', 'lt', 'lb', 'link', 'catatan', 'tanggal_cek'];
 fs.writeFileSync(path.join(outDir, `listings-per-unit-${stamp}.csv`), [header.join(','), ...rows.map((r) => header.map((k) => csvCell(r[k])).join(','))].join('\r\n'));
 fs.writeFileSync(path.join(outDir, `listings-per-unit-${stamp}.json`), JSON.stringify(rows, null, 2));
 const fmt = (n) => 'Rp ' + Number(n).toLocaleString('id-ID');

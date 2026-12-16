@@ -1,0 +1,215 @@
+PANDUAN INSTALL n8n WORKFLOW — LISTING RUMAH SURABAYA
+=====================================================
+Ditulis untuk lingkungan ini: n8n jalan di box Instabox (Linux), workflow
+mengambil data lewat SerpApi, hasil masuk ke Google Sheets. Extractor per
+unit (Rumah123/99.co/Pinhome) jalan terpisah sebagai service di port 4175.
+
+RINGKASAN SISTEM
+----------------
+- n8n 2.50.14 di box: /data/workspace/n8n-selfhost, PM2 name "n8n", port 5678
+  URL publik: https://5678-agqwf62th5jqarihcq66y25lty.instabox.tech
+- Workflow: Schedule tiap hari 08:00 + Manual Trigger
+  -> Buat Query -> SerpApi Google Search -> Parse Harga -> Google Sheets
+- Service listing: PM2 name "n8nworkflow", port 4175
+  URL publik: https://4175-agqwf62th5jqarihcq66y25lty.instabox.tech
+  /api/listings  /api/stats  /api/methods  /download/listings.csv
+- Website terminal IDX terpisah: port 4174 (folder idx-terminal-webapp)
+
+======================================================================
+A. INSTALL n8n DI BOX (Instabox / Linux)
+======================================================================
+
+Yang dibutuhkan: Node.js >= 24 (n8n 2.50 mensyaratkan itu).
+Node bawaan box ini v22, jadi pakai Node portabel:
+
+  curl -fsSL https://nodejs.org/dist/v24.11.0/node-v24.11.0-linux-x64.tar.xz -o /tmp/node.tar.xz
+  mkdir -p ~/node24
+  tar -xJf /tmp/node.tar.xz -C ~/node24 --strip-components=1
+  export PATH=$HOME/node24/bin:$PATH
+  node -v        # harus v24.x
+
+Siapkan folder kerja:
+
+  mkdir -p /data/workspace/n8n-selfhost/data
+  cd /data/workspace/n8n-selfhost
+  npm init -y
+  npm install n8n@2.50.14 --no-audit --no-fund
+
+File yang harus ada di folder itu (dari repo n8nworkflow):
+  workflow-surabaya-harga-rumah.json
+  start-n8n.sh
+  .env            (JANGAN di-commit; buat dari .env.example)
+
+Isi .env:
+  SERPAPI_API_KEY=<key dari serpapi.com>
+  GOOGLE_SPREADSHEET_ID=<boleh dikosongkan, diisi lewat UI n8n>
+
+File start-n8n.sh bertugas memuat .env dan semua variable berikut:
+  PATH=$HOME/node24/bin:$PATH
+  N8N_USER_FOLDER=/data/workspace/n8n-selfhost
+  GENERIC_TIMEZONE=Asia/Jakarta
+  TZ=Asia/Jakarta
+  N8N_PORT=5678
+  N8N_HOST=5678-<machine-id>.instabox.tech
+  N8N_PROTOCOL=https
+  WEBHOOK_URL=https://5678-<machine-id>.instabox.tech/
+  N8N_SECURE_COOKIE=true
+  N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+  N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=false
+  (N8N_BLOCK_ENV_ACCESS_IN_NODE=false wajib supaya node workflow bisa
+   membaca $env.SERPAPI_API_KEY.)
+
+Import workflow (sekali, sebelum server pertama jalan):
+
+  chmod +x start-n8n.sh
+  ./start-n8n.sh import:workflow --input=./workflow-surabaya-harga-rumah.json
+
+  Catatan: import memakai database SQLite di N8N_USER_FOLDER. Kalau
+  workflow versi lama sudah terlanjur ter-import, nonaktifkan lalu hapus
+  dulu di UI, baru import versi terbaru — import ulang membuat duplikat.
+
+Jalankan dengan PM2 (binary pm2 di box ini ada di folder bounty-radar;
+di mesin lain: npm install -g pm2):
+
+  ~/bounty-radar/node_modules/.bin/pm2 start ./start-n8n.sh --name n8n --interpreter bash
+  ~/bounty-radar/node_modules/.bin/pm2 save
+
+Publikasikan port:
+
+  instabox-port publish 5678
+  # URL bentuk: https://5678-<machine-id>.instabox.tech
+
+Cek sehat:
+
+  curl http://localhost:5678/healthz      -> {"status":"ok"}
+
+======================================================================
+B. SETUP DI UI n8n (sekali, lewat browser)
+======================================================================
+
+1. Buka URL publik n8n. Pertama kali akan diminta membuat akun owner
+   (email + password bebas; ini instance lokal kamu sendiri).
+2. Buka workflow "Harga Rumah Surabaya - SerpApi ke Google Sheets".
+3. Node "Append ke Google Sheets":
+   - Credential: Create new -> Sign in with Google (OAuth browser).
+     Ini gratis dan bukan kredit OpenAI.
+   - Document: tempel Spreadsheet ID. Ambil dari URL Google Sheet kamu:
+     https://docs.google.com/spreadsheets/d/<SPREADSHEET_ID>/...
+   - Sheet: nama tab harus sama dengan yang dibuat di langkah 4.
+4. Buat Google Sheet baru. Buat tab bernama: Data Harga
+   Baris 1 (header, urutan persis ini):
+     tanggal_cek | judul | harga_teks | harga_rp | link | sumber |
+     luas_bangunan | luas_tanah | snippet
+5. Node "Buat Query" berisi 4 query Google. Sesuaikan dengan target:
+   - site:rumah123.com rumah dijual Surabaya harga
+   - site:olx.co.id rumah dijual Surabaya harga
+   - rumah dijual Surabaya harga Rp
+   - perumahan dijual Surabaya harga Rp
+   Untuk satu perumahan tertentu, contoh:
+     site:rumah123.com Citraland Surabaya harga
+6. Klik Execute Workflow untuk tes. Di node SerpApi, error yang sering
+   muncul: "Unsupported location" — solusinya parameter location harus
+   "Surabaya" saja, BUKAN "Surabaya, Jawa Timur, Indonesia".
+7. Kalau tes sukses (baris baru masuk ke Sheet), aktifkan toggle Active
+   di kanan atas. Mulai saat itu workflow jalan tiap hari 08:00 WIB.
+8. Halaman AI Assistant n8n (setup model) boleh di-skip. Workflow ini
+   tidak memakai AI sama sekali; harga di-parse regex di node Code.
+
+Kuota: SerpApi gratis 100 pencarian/bulan. Workflow ini memakai
+4 pencarian per run, jadi aman untuk harian (~120/bulan di batas atas;
+kurangi query kalau jatah habis dipertengahan bulan).
+
+======================================================================
+C. INSTALL LOKAL DI WINDOWS (alternatif, TERBUKTI LAMBAT)
+======================================================================
+
+Cocok hanya untuk coba-coba. Di mesin ini install lokal dua kali kena
+timeout karena pohon dependensi n8n sekitar 2.200 paket dan antivirus
+Windows memperlambat ekstraksi. Cara yang benar kalau tetap mau lokal:
+
+  - Node.js >= 24 terpasang (node -v)
+  - mkdir C:\n8n-selfhost, masuk folder itu
+  - npm init -y
+  - npm install n8n@2.50.14 --no-audit --no-fund   (bisa 20-30 menit)
+  - salin start-n8n.ps1, workflow-*.json, .env ke folder itu
+  - jalankan: powershell -ExecutionPolicy Bypass -File .\start-n8n.ps1
+    atau klik start-n8n.bat
+  - buka http://localhost:5678, ulangi langkah B
+  - auto-start Windows (opsional):
+      powershell -ExecutionPolicy Bypass -File .\enable-autostart.ps1
+
+Jangan ganda: pilih SATU tempat untuk n8n (box ATAU lokal).
+Workflow terjadwal hanya jalan selagi mesinnya hidup.
+
+======================================================================
+D. SERVICE LISTING PER UNIT (port 4175, TANPA SerpApi)
+======================================================================
+
+Extractor mengambil data langsung dari data terstruktur halaman portal:
+  - Rumah123 : JSON __srp_seo_rescue (sort=price-asc halaman 1-8 + standar)
+  - 99.co    : __NEXT_DATA__ (field price.price berupa angka)
+  - Pinhome  : JSON-LD ItemList (offers.price)
+  - OLX      : belum masuk — OLX memblokir browser otomatis (halaman
+               error WAF). Harga OLX hanya tersedia lewat jalur
+               snippet SerpApi di workflow n8n (bagian B).
+
+Jalankan sekali (menghasilkan data/listings-per-unit-<tanggal>.csv):
+
+  node extract-listings.mjs
+
+Jalankan servicenya:
+
+  cd /data/workspace/n8nworkflow
+  PORT=4175 AUTO_REFRESH=1 node server.mjs
+
+  AUTO_REFRESH=1 membuat server menjalankan extract-listings.mjs
+  otomatis tiap 6 jam (portal saja, tidak memakai kuota SerpApi).
+
+Dengan PM2 + publikasi:
+
+  PORT=4175 AUTO_REFRESH=1 ~/bounty-radar/node_modules/.bin/pm2 start server.mjs --name n8nworkflow --update-env
+  ~/bounty-radar/node_modules/.bin/pm2 save
+  instabox-port publish 4175
+
+Endpoint:
+  /api/listings?portal=rumah123.com&q=Rungkut&min=100000000&max=1000000000&sort=price-asc&limit=50
+  /api/stats
+  /api/methods
+  /download/listings.csv
+  /            (halaman tabel semua listing + filter di browser)
+
+Kolom CSV: portal,judul,harga_teks,harga_rp,lokasi,lt,lb,link,catatan,
+tanggal_cek. Kolom catatan menandai harga yang kemungkinan harga sewa
+(campuran jual+sewa di Rumah123) dan duplikat judul+harga lintas portal.
+
+======================================================================
+E. TROUBLESHOOTING
+======================================================================
+
+- SerpApi "Unsupported location": pakai location=Surabaya (bukan nama
+  provinsi lengkap).
+- Node workflow tidak bisa baca $env.SERPAPI_API_KEY: pastikan
+  N8N_BLOCK_ENV_ACCESS_IN_NODE=false di start-n8n.sh / start-n8n.ps1,
+  lalu restart n8n.
+- OLX halaman error "Ada yang tidak beres": OLX memblokir otomasi.
+  Jangan lawan dengan trik fingerprint; pakai jalur snippet SerpApi
+  untuk OLX, atau browser biasa dari IP residensial.
+- Download Ollama 404: rilis terbaru hanya .tar.zst dan butuh zstd
+  (sudo apt-get install -y zstd). File .tgz lama sudah tidak ada.
+- PM2 tidak menyimpan proses: selalu jalankan "pm2 save" setelah
+  start/restart yang mengubah daftar aplikasi.
+- Port tidak bisa dipublish: cek dulu "ss -ltn" di box, pastikan port
+  belum dipakai aplikasi lain (3000 bounty-radar, 4173/4174 terminal,
+  4175 listing, 5050 cv-studio, 5678 n8n, 11434 ollama).
+
+======================================================================
+F. UPDATE RUTIN
+======================================================================
+
+- Workflow: edit di UI n8n langsung (tersimpan di SQLite box).
+- Extractor: edit extract-listings.mjs di repo, salin ke box,
+  jalankan ulang, CSV hasil terbaca otomatis oleh server 4175.
+- n8n: cd folder n8n-selfhost di box, npm install n8n@latest,
+  restart PM2 app "n8n".
+- Semua file sumber ada di GitHub repo studiomonvo-web/n8nworkflow
+  (kecuali .env yang berisi key asli).
