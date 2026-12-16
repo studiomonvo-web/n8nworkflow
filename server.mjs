@@ -1,5 +1,5 @@
 // n8nworkflow listings service (OLX / Rumah123 / 99.co / Pinhome).
-// Serves the latest extract-listings output as a small JSON API + status page.
+// Serves the latest extract-listings output as a small JSON API + embedded listings page.
 // Run: PORT=4175 node server.mjs   (AUTO_REFRESH=1 re-runs extract-listings.mjs every 6h)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -57,6 +57,70 @@ const json = (res, obj, status = 200) => {
   res.end(JSON.stringify(obj));
 };
 const fmtRp = (n) => 'Rp ' + Number(n).toLocaleString('id-ID');
+const esc = (s = '') => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function homePage(rows, file) {
+  const s = stats(rows);
+  const sumHtml = Object.entries(s).map(([p, v]) => `<tr><td>${esc(p)}</td><td>${v.count}</td><td>${fmtRp(v.min)}</td><td>${fmtRp(v.median)}</td><td>${fmtRp(v.max)}</td></tr>`).join('');
+  const portals = [...new Set(rows.map((r) => r.portal))];
+  const portalOpts = portals.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+  const sorted = [...rows].sort((a, b) => a.harga_rp - b.harga_rp);
+  const rowsHtml = sorted.map((r) => {
+    const title = esc(r.judul || '-');
+    const titleCell = /^https?:\/\//.test(r.link || '') ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">${title}</a>` : title;
+    const search = esc(`${r.judul} ${r.lokasi} ${r.portal}`.toLowerCase());
+    return `<tr data-portal="${esc(r.portal)}" data-price="${r.harga_rp}" data-search="${search}"><td>${esc(r.portal)}</td><td>${titleCell}</td><td class="price">${fmtRp(r.harga_rp)}</td><td>${esc(r.lokasi || '-')}</td><td>${esc(r.lt || '-')}</td><td>${esc(r.lb || '-')}</td></tr>`;
+  }).join('');
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>n8nworkflow — Listing Surabaya</title><style>
+body{background:#000;color:#e6e6e6;font-family:Arial,sans-serif;margin:0;padding:24px}h1{font-size:22px;margin:0 0 6px}h2{font-size:16px;margin:26px 0 10px;color:#ff9e00}p{color:#9a9a9a;max-width:820px;line-height:1.6}a{color:#ff9e00}table{border-collapse:collapse;margin:12px 0}th,td{border:1px solid #333;padding:7px 10px;text-align:left;font-size:13px}th{text-align:left;color:#9a9a9a;font-family:Consolas,monospace;font-size:11px;letter-spacing:.08em}td.price{font-family:Consolas,monospace;white-space:nowrap;text-align:right;color:#fff}.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}.controls input,.controls select{background:#000;border:1px solid #444;color:#fff;padding:9px 10px;font-size:13.5px}.controls input{width:210px}.btn{display:inline-block;background:#ff9e00;color:#000;font-weight:700;text-decoration:none;padding:9px 16px;border:1px solid #ff9e00}.btn.ghost{background:#000;color:#ff9e00}#count{color:#9a9a9a;font-size:13px}.wrap{overflow:auto;max-width:100%}tbody tr:hover{background:#111}
+</style></head><body>
+<h1>Listing Rumah Surabaya — OLX, Rumah123, 99.co, Pinhome</h1>
+<p>Isi halaman ini adalah seluruh isi file <b>${esc(file ? path.basename(file) : '(belum ada)')}</b> (${rows.length} unit), diekstrak per unit dari halaman portal — bukan dari snippet Google. Klik judul untuk membuka listing aslinya.</p>
+<p><a class="btn" href="/download/listings.csv">Download CSV</a></p>
+<h2>Ringkasan per portal</h2>
+<table><thead><tr><th>Portal</th><th>Unit</th><th>Termurah</th><th>Median</th><th>Termahal</th></tr></thead><tbody>${sumHtml || '<tr><td colspan="5">Belum ada data</td></tr>'}</tbody></table>
+<h2>Semua listing</h2>
+<div class="controls">
+<input id="q" type="search" placeholder="Cari judul / lokasi...">
+<select id="portal"><option value="">Semua portal</option>${portalOpts}</select>
+<input id="min" type="number" placeholder="Harga min (Rp)">
+<input id="max" type="number" placeholder="Harga max (Rp)">
+<select id="sort"><option value="asc">Harga terendah</option><option value="desc">Harga tertinggi</option></select>
+<span id="count"></span>
+</div>
+<div class="wrap"><table id="listings"><thead><tr><th>Portal</th><th>Judul</th><th>Harga</th><th>Lokasi</th><th>LT</th><th>LB</th></tr></thead><tbody>${rowsHtml || '<tr><td colspan="6">Belum ada data</td></tr>'}</tbody></table></div>
+<p>API: <code>/api/listings?portal=rumah123.com&amp;q=Rungkut&amp;min=100000000&amp;max=1000000000</code> · <code>/api/stats</code> · Diperbarui otomatis tiap 6 jam di box ini. Workflow jadwal harian ke Google Sheets berjalan terpisah lewat n8n.</p>
+<script>
+(function(){
+var tbody=document.querySelector('#listings tbody');
+var allRows=[].slice.call(tbody.rows);
+function apply(){
+  var q=document.getElementById('q').value.toLowerCase();
+  var portal=document.getElementById('portal').value;
+  var min=parseFloat(document.getElementById('min').value)||0;
+  var max=parseFloat(document.getElementById('max').value)||Infinity;
+  var shown=0;
+  allRows.forEach(function(r){
+    var price=parseFloat(r.getAttribute('data-price'))||0;
+    var ok=(!portal||r.getAttribute('data-portal')===portal)&&(!q||r.getAttribute('data-search').indexOf(q)>-1)&&price>=min&&price<=max;
+    r.style.display=ok?'':'none'; if(ok) shown++;
+  });
+  document.getElementById('count').textContent='Menampilkan '+shown+' dari '+allRows.length+' unit';
+}
+function resort(){
+  var dir=document.getElementById('sort').value;
+  var visible=allRows.filter(function(r){return r.style.display!=='none';});
+  var hidden=allRows.filter(function(r){return r.style.display==='none';});
+  visible.sort(function(a,b){var d=(parseFloat(a.getAttribute('data-price'))||0)-(parseFloat(b.getAttribute('data-price'))||0);return dir==='desc'?-d:d;});
+  visible.concat(hidden).forEach(function(r){tbody.appendChild(r);});
+}
+['q','portal','min','max'].forEach(function(id){document.getElementById(id).addEventListener('input',apply);});
+document.getElementById('sort').addEventListener('change',function(){resort();apply();});
+apply();
+})();
+</script>
+</body></html>`;
+}
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
@@ -80,11 +144,14 @@ const server = http.createServer((req, res) => {
     out = out.slice(offset, offset + limit);
     return json(res, { meta: { total, returned: out.length, offset, limit, dataFile: file ? path.basename(file) : null }, items: out });
   }
+  if (url.pathname === '/download/listings.csv') {
+    if (!file) return json(res, { error: 'data file not found' }, 404);
+    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${path.basename(file)}"` });
+    return fs.createReadStream(file).pipe(res);
+  }
   if (url.pathname === '/' || url.pathname === '/index.html') {
-    const s = stats(rows);
-    const rowsHtml = Object.entries(s).map(([p, v]) => `<tr><td>${p}</td><td>${v.count}</td><td>${fmtRp(v.min)}</td><td>${fmtRp(v.median)}</td><td>${fmtRp(v.max)}</td></tr>`).join('');
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end(`<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>n8nworkflow — Listing Surabaya</title><style>body{background:#000;color:#e6e6e6;font-family:Arial,sans-serif;margin:0;padding:28px}h1{font-size:22px;margin:0 0 6px}p{color:#9a9a9a;max-width:760px;line-height:1.6}table{border-collapse:collapse;margin:18px 0}th,td{border:1px solid #333;padding:8px 12px;text-align:right;font-family:Consolas,monospace;font-size:13px}th:first-child,td:first-child{text-align:left;color:#ff9e00}code{background:#111;border:1px solid #333;padding:10px 12px;display:block;overflow:auto;font-size:12.5px;margin:8px 0}</style></head><body><h1>Listing Rumah Surabaya — OLX, Rumah123, 99.co, Pinhome</h1><p>Data diekstrak per unit dari halaman portal (bukan snippet). File sumber: <b>${file ? path.basename(file) : '(belum ada)'}</b> · total ${rows.length} unit. API: <code>/api/listings?portal=rumah123.com&amp;q=Rungkut&amp;min=100000000&amp;max=1000000000&amp;sort=price-asc&amp;limit=50</code><code>/api/stats</code></p><table><thead><tr><th>Portal</th><th>Unit</th><th>Termurah</th><th>Median</th><th>Termahal</th></tr></thead><tbody>${rowsHtml || '<tr><td colspan="5">Belum ada data</td></tr>'}</tbody></table><p>Diperbarui otomatis tiap 6 jam di box ini. Workflow jadwal harian ke Google Sheets tetap berjalan terpisah lewat n8n.</p></body></html>`);
+    return res.end(homePage(rows, file));
   }
   return json(res, { error: 'not found' }, 404);
 });
